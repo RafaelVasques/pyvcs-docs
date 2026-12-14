@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang='pt-BR' data-theme='dark'>
+<head>
+  <meta charset='utf-8'>
+  <meta name='viewport' content='width=device-width, initial-scale=1'>
+  <title>Criar Módulos — PyVCS</title>
+  <link rel='stylesheet' href='assets/style.css'>
+</head>
+<body>
+<aside class='sidebar'><div class='brand'><a class='brand-title' href='index.html'>PyVCS Docs</a><button class='theme-btn' onclick='toggleTheme()' title='Alternar tema claro/escuro'>🌓</button></div><div class='search-box'><input id='doc-search' type='search' placeholder='Buscar classe, método ou assunto...' autocomplete='off'><div id='search-results' class='search-results'></div></div><nav><a class='nav-link ' href='index.html'>🏠 Início e Guia Rápido</a><a class='nav-link ' href='exemplos.html'>🕹️ Jogos de Exemplo</a><a class='nav-link active' href='criar-modulos.html'>🛠️ Criar Módulos</a><div class='nav-section'>Referência do Motor</div><a class='nav-link ' href='api-facil.html'>🚀 API Fácil (pyvcs)</a><a class='nav-link ' href='sprites.html'>🛸 Personagens e Sprites</a><a class='nav-link ' href='bandas-cenario.html'>🌄 Cenários e Bandas</a><a class='nav-link ' href='hud-placar.html'>🏆 HUD e Placar</a><a class='nav-link ' href='audio.html'>🔊 Áudio e Música</a><a class='nav-link ' href='controles-movimentos.html'>🎮 Controles, Movimentos e Colisões</a><a class='nav-link ' href='logica-variaveis.html'>🧠 Lógica, Estados e Variáveis</a><a class='nav-link ' href='cenas-kernel.html'>🎬 Kernel e Multi-Cena</a><a class='nav-link ' href='nucleo-interno.html'>⚙️ Núcleo Interno (core)</a></nav><div class='support-sidebar-card'><strong>☕ Curtiu o PyVCS?</strong><p>Projeto 100% independente. Ajude a manter o motor vivo com um café via Pix!</p><a href='https://mepagaumcafezinho.com.br/cafe/rafael-vasques' target='_blank' rel='noopener noreferrer'><img src='https://mepagaumcafezinho.com.br/api/badge/rafael-vasques?color=emerald' alt='Me Paga um Café' style='max-width:100%;height:auto;border-radius:6px' /></a></div></aside>
+<main class='main'><section class='hero'><h1>🛠️ Guia: Como Criar Seus Próprios Módulos</h1><p>O PyVCS segue <strong>Mediator + Aberto-Fechado (OCP)</strong>: você pode criar novos sprites, bandas, movimentos, lógicas ou HUDs direto na pasta do seu jogo (ou em <code>src/modules/</code>) e plugá-los no motor <strong>sem alterar uma única linha do núcleo</strong>.</p><div class='stats-row'><a class='stat-pill' href='#estrutura'>📐 Estrutura & Regras</a><a class='stat-pill' href='#criar-sprite'>👾 Novo Sprite</a><a class='stat-pill' href='#criar-banda'>🏞️ Nova Banda (c/ Sprites)</a><a class='stat-pill' href='#banda-autonoma'>🎛️ Banda Autônoma</a><a class='stat-pill' href='#criar-logica'>🧠 Lógica, Movimento & HUD</a><a class='stat-pill' href='#conectar'>🔌 Conectar no Jogo</a></div></section><article class='class-card' id='estrutura'><div class='class-header'><div><span class='badge badge-cls'>Passo 0</span> <h3 class='class-title'>📐 Estrutura na Pasta do Jogo & Checklist de Hardware</h3></div><span class='file-pill'>src/core/contracts.py</span></div><p class='doc-text'>Se o módulo é específico de um único jogo, crie uma subpasta <code>modules/</code> dentro do próprio jogo. Se for genérico e reutilizável por vários jogos, contribua direto em <code>src/modules/</code>:</p><div class='code-wrap'><div class='code-header'><span>Layout recomendado para extensões de um jogo</span><button class='copy-btn' onclick='copyCode(this)'>Copiar</button></div><pre><code>games/meu-jogo/
+├── modules/                   # Módulos exclusivos deste jogo (0 alterações em src/!)
+│   ├── sprite_laser.py        # Novo tipo de sprite (herda de BaseSprite / IPyVCSSprite)
+│   ├── band_gradient.py       # Nova banda com sprites (herda de IPyVCSBand)
+│   ├── band_radar.py          # Nova banda autônoma (bypass_router=True)
+│   └── logic_flash.py         # Nova lógica ou movimento (IPyVCSLogic / BaseAutoMove)
+└── game.py                    # Importa e conecta os módulos no GameScene ou Kernel
+</code></pre></div><div class='param-table-wrap'><table class='param-table'><thead><tr><th>Regra de Hardware</th><th>O que garantir no seu módulo</th></tr></thead><tbody><tr><td><strong>192 scanlines visíveis</strong></td><td>A soma de <code>band.lines</code> de todas as bandas deve fechar exatamente <strong>192</strong> (262 linhas NTSC totais).</td></tr><tr><td><strong>Orçamento de ciclos</strong></td><td>Máximo <strong>76 ciclos/scanline</strong> entre <code>STA WSYNC</code>; escritas visuais críticas no TIA devem ocorrer no <strong>HBLANK (≤ 22c)</strong>.</td></tr><tr><td><strong>Interlocking de bandas</strong></td><td>Bandas com roteador <strong>nunca</strong> terminam o loop com <code>STA WSYNC</code>; encerram com <code>DEY / CPY / BNE</code>. Bandas autônomas precisam restaurar <code>LDY #band_bottom</code> ao sair.</td></tr><tr><td><strong>RAM Zero Page (128 B)</strong></td><td>Toda variável em RAM deve ser pedida via <code>mem.allocate(nome, bytes, comentario)</code> dentro de <code>request_ram(mem)</code>.</td></tr><tr><td><strong>ROM sem Page Crossing</strong></td><td>Retorne tabelas binárias em <code>get_rom_data()</code> para o <code>DataAllocator</code> empacotá-las em blocos seguros de 256 B.</td></tr></tbody></table></div></article><article class='class-card' id='criar-sprite'><div class='class-header'><div><span class='badge badge-cls'>Receita 1</span> <h3 class='class-title'>👾 Como Criar um Novo Tipo de Sprite (<code>IPyVCSSprite</code> / <code>BaseSprite</code>)</h3></div><span class='file-pill'>src/modules/sprite_base.py</span></div><p class='doc-text'>Herde de <code>BaseSprite</code> (que já implementa <code>is_active(band_top, band_bottom)</code> e alocação de <code>X</code>/<code>Y</code>) e forneça um <code>ThermalManifest</code> em <code>get_thermal_manifest(slot_reg)</code> para que o <code>RenderRouter</code> saiba se o sprite usa <code>VDEL</code>, se é gatilho (<code>P1</code>) ou imediato (<code>M0</code>/<code>M1</code>/<code>BL</code>). Para sprites 2LK, defina <code>requires_2lk = True</code> e implemente também <code>get_line2_thermal_manifest()</code> e <code>get_line2_post_hblank_asm()</code>.</p><div class='code-wrap'><div class='code-header'><span>games/meu-jogo/modules/sprite_laser.py</span><button class='copy-btn' onclick='copyCode(this)'>Copiar</button></div><pre><code># games/meu-jogo/modules/sprite_laser.py
+from core.contracts import ThermalManifest
+from core.tia_positioning import TIAPositioning
+from modules.sprite_base import BaseSprite
+
+
+class SpriteRaioVertical(BaseSprite):
+    &quot;&quot;&quot;Exemplo de sprite customizado em M0/M1 com altura configurável (0 B de tabela ROM).&quot;&quot;&quot;
+
+    def __init__(self, name: str, player_id: int = 0, x: int = 80, y: int = 96, height: int = 16):
+        super().__init__(name=name, player_id=player_id, height=height, x=x, y=y)
+        self.dcp_var = f&#x27;Dcp_{self.name}&#x27;
+
+    def request_ram(self, mem):
+        super().request_ram(mem)  # aloca &lt;name&gt;_X e &lt;name&gt;_Y automaticamente
+        mem.allocate(self.dcp_var, 1, f&#x27;Contador DCP de {self.name}&#x27;)
+
+    def get_init_asm(self) -&gt; str:
+        return f&#x27;    LDA #{self.x}\n    STA {self.x_label}\n    LDA #{self.y}\n    STA {self.y_label}\n&#x27;
+
+    def get_vblank_asm(self) -&gt; str:
+        # Prepara contador DCP (192 - Y) e posiciona horizontalmente o míssil (canal 2 ou 3)
+        hw_slot = 2 + self.player_id
+        return (
+            f&#x27;    LDA #192\n    SEC\n    SBC {self.y_label}\n    STA {self.dcp_var}\n&#x27;
+            f&#x27;{TIAPositioning.generate_positioning_asm(self.x_label, hw_slot, include_hmove=False)}&#x27;
+        )
+
+    def get_thermal_manifest(self, slot_reg: str = &#x27;A&#x27;) -&gt; ThermalManifest:
+        # slot_reg é &#x27;A&#x27; ou &#x27;X&#x27; — escolhido automaticamente pelo RenderRouter!
+        target = f&#x27;ENAM{self.player_id}&#x27;
+        fetch = f&#x27;    LDA #{self.height - 1}\n    DCP {self.dcp_var}\n    ADC #250\n&#x27;
+        if slot_reg == &#x27;X&#x27;:
+            fetch += &#x27;    TAX\n&#x27;
+        strobe = f&#x27;    ST{slot_reg} {target}&#x27; if slot_reg == &#x27;X&#x27; else f&#x27;    STA {target}&#x27;
+        return ThermalManifest(
+            target_reg=target,
+            supports_vdel=False,   # Mísseis/Bola não usam VDEL (P0 usa True, P1 usa is_trigger=True)
+            is_trigger=False,
+            fetch_asm=fetch.rstrip(),
+            fetch_cost=11,
+            strobe_asm=strobe,
+            strobe_cost=3,
+        )
+
+    def get_rom_data(self, top_limit: int = 0, bottom_limit: int = 192) -&gt; list[int]:
+        return []  # 0 bytes de ROM!
+</code></pre></div></article><article class='class-card' id='criar-banda'><div class='class-header'><div><span class='badge badge-cls'>Receita 2</span> <h3 class='class-title'>🏞️ Como Criar uma Nova Banda com Sprites (<code>bypass_router=False</code>)</h3></div><span class='file-pill'>src/core/constants.py · PipelineSlot</span></div><p class='doc-text'>Herde de <code>IPyVCSBand</code> (ou de <code>BaseBandSolid</code> / <code>BasePointerBand</code>) e use sempre as constantes de <code>PipelineSlot</code> (<code>PRE_WSYNC</code>, <code>HBLANK</code>, <code>TAIL</code>) para o <code>PipelineBuilder</code> injetar os sprites automaticamente sem acoplamento. Se o seu loop usar o registrador <code>X</code> (como em scroll), declare <code>reserved_registers = ['X']</code>.</p><div class='code-wrap'><div class='code-header'><span>games/meu-jogo/modules/band_gradient.py</span><button class='copy-btn' onclick='copyCode(this)'>Copiar</button></div><pre><code># games/meu-jogo/modules/band_gradient.py
+from dataclasses import dataclass
+from core.constants import PipelineSlot
+from core.contracts import IPyVCSBand, IRenderRouter
+from core.render_router import RenderRouter
+
+
+@dataclass(kw_only=True)
+class GradientBand(IPyVCSBand):
+    &quot;&quot;&quot;Banda de degradê vertical de COLUBK compatível com sprites do RenderRouter.&quot;&quot;&quot;
+    band_id: str
+    lines: int
+    colors: list[str]  # 1 cor NTSC por scanline (ex.: [&#x27;$80&#x27;, &#x27;$82&#x27;, &#x27;$84&#x27;, ...])
+
+    @property
+    def reserved_registers(self) -&gt; list[str]:
+        return []  # não usa X no loop, deixa A e X livres para o RenderRouter
+
+    @property
+    def bypass_router(self) -&gt; bool:
+        return False  # participa do roteamento normal de sprites!
+
+    @property
+    def router(self) -&gt; IRenderRouter:
+        return RenderRouter()
+
+    @property
+    def kernel_lines(self) -&gt; int:
+        return 1
+
+    def request_ram(self, mem): pass
+    def get_init_asm(self) -&gt; str: return &#x27;&#x27;
+    def get_vblank_asm(self) -&gt; str: return &#x27;&#x27;
+
+    def get_rom_data(self) -&gt; dict:
+        # DataAllocator empacota em páginas de 256 B sem Page Crossing
+        return {f&#x27;Grad_{self.band_id}&#x27;: list(reversed(self.colors))}
+
+    def get_first_line_prefetch(self) -&gt; str:
+        return f&#x27;{PipelineSlot.PRE_WSYNC}\n&#x27;
+
+    def get_first_line_hblank(self) -&gt; str:
+        return f&#x27;{PipelineSlot.HBLANK}\n    DEY\n&#x27;
+
+    def generate_kernel_asm(self, index: int, active_actors: list, band_bottom: int = 0, entrance_asm: str = &#x27;&#x27;) -&gt; str:
+        tbl = f&#x27;Grad_{self.band_id}&#x27;
+        # REGRA DE OURO: nunca terminar o loop com STA WSYNC — preserve DEY / CPY / BNE!
+        return (
+            f&#x27;{entrance_asm}&#x27;
+            f&#x27;LoopBanda{index}:\n&#x27;
+            f&#x27;{PipelineSlot.PRE_WSYNC}\n&#x27;
+            f&#x27;    STA WSYNC\n&#x27;
+            f&#x27;{PipelineSlot.HBLANK}\n&#x27;
+            f&#x27;    LDA {tbl}-{band_bottom},Y\n&#x27;
+            f&#x27;    STA COLUBK\n&#x27;
+            f&#x27;    DEY\n&#x27;
+            f&#x27;    CPY #{band_bottom}\n&#x27;
+            f&#x27;    BNE LoopBanda{index}\n&#x27;
+            f&#x27;FimBanda{index}:\n&#x27;
+            f&#x27;{PipelineSlot.TAIL}\n&#x27;
+        )
+</code></pre></div></article><article class='class-card' id='banda-autonoma'><div class='class-header'><div><span class='badge badge-cls'>Receita 3</span> <h3 class='class-title'>🎛️ Como Criar uma Banda Autônoma (<code>bypass_router=True</code>)</h3></div><span class='file-pill'>ScoreBand · SceneryBand · SpriteGridBand</span></div><p class='doc-text'>Use <code>bypass_router = True</code> quando a faixa precisa de um kernel sob medida (ex.: placar 48px, grade de inimigos estilo <em>Space Invaders</em>, cockpit ou cena estática). O <code>PipelineBuilder</code> limpa automaticamente <code>active_actors</code> e <code>hardware_state</code> na entrada e pode repassar o contexto da tela via <code>configure_context(...)</code>. Se a banda tiver código pesado de atualização de ponteiros, implemente <code>get_overscan_asm()</code> para rodar no Overscan do Bank 0.</p><div class='code-wrap'><div class='code-header'><span>games/meu-jogo/modules/band_radar.py</span><button class='copy-btn' onclick='copyCode(this)'>Copiar</button></div><pre><code># games/meu-jogo/modules/band_radar.py
+from dataclasses import dataclass
+from core.contracts import IPyVCSBand
+
+
+@dataclass(kw_only=True)
+class FaixaDivisoriaAutonoma(IPyVCSBand):
+    &quot;&quot;&quot;Banda autônoma (bypass_router=True) que assume controle total das suas scanlines.&quot;&quot;&quot;
+    band_id: str
+    lines: int = 8
+    bg_color: str = &#x27;$00&#x27;
+    line_color: str = &#x27;$1E&#x27;
+
+    requires_pos_object: bool = False    # True se chamar JSR PosObject internamente
+    handles_left_blanking: bool = True   # True se emitir STA HMOVE próprio quando left_blanking=True
+
+    @property
+    def reserved_registers(self) -&gt; list[str]: return [&#x27;A&#x27;, &#x27;X&#x27;]
+    @property
+    def bypass_router(self) -&gt; bool: return True
+    @property
+    def router(self): return None
+    @property
+    def kernel_lines(self) -&gt; int: return 1
+
+    def configure_context(self, band_index, total_bands, band_top, band_bottom,
+                          sprites_above, sprites_below, left_blanking=False):
+        self._left_blanking = left_blanking
+        self._band_bottom = band_bottom
+
+    def request_ram(self, mem): pass
+    def get_init_asm(self) -&gt; str: return &#x27;&#x27;
+    def get_vblank_asm(self) -&gt; str: return &#x27;&#x27;
+    def get_rom_data(self) -&gt; dict: return {}
+    def get_first_line_prefetch(self) -&gt; str: return &#x27;&#x27;
+    def get_first_line_hblank(self) -&gt; str: return &#x27;&#x27;
+
+    def generate_kernel_asm(self, index: int, active_actors: list, band_bottom: int = 0, entrance_asm: str = &#x27;&#x27;) -&gt; str:
+        hmove = &#x27;    STA HMOVE\n&#x27; if getattr(self, &#x27;_left_blanking&#x27;, False) else &#x27;&#x27;
+        return (
+            f&#x27;    STA WSYNC\n{hmove}&#x27;
+            f&#x27;    LDA #0\n    STA GRP0\n    STA GRP1\n    STA GRP0\n&#x27;  # Limpeza térmica (GRP0 antes de GRP1!)
+            f&#x27;    LDA #{self.line_color}\n    STA COLUBK\n&#x27;
+            f&#x27;    LDX #{self.lines - 1}\n&#x27;
+            f&#x27;.DivLp_{self.band_id}:\n&#x27;
+            f&#x27;    STA WSYNC\n{hmove}&#x27;
+            f&#x27;    LDA #{self.bg_color}\n    STA COLUBK\n&#x27;
+            f&#x27;    DEX\n    BNE .DivLp_{self.band_id}\n&#x27;
+            f&#x27;    LDY #{band_bottom}\n&#x27;  # Obrigatório: sincroniza Y para a próxima banda!
+        )
+</code></pre></div></article><article class='class-card' id='criar-logica'><div class='class-header'><div><span class='badge badge-cls'>Receita 4</span> <h3 class='class-title'>🧠 Como Criar Lógicas, Movimentos e HUDs Customizados</h3></div><span class='file-pill'>IPyVCSLogic · BaseAutoMove · BaseHudBand</span></div><p class='doc-text'>Escolha a base certa para cada tipo de comportamento:</p><ul class='internal-list' style='margin-bottom:14px'><li><strong>Regra ou sistema por quadro:</strong> herde de <code>IPyVCSLogic</code> (ou use o decorador <code>@logic</code> / <code>@subroutine</code> em Python puro!).</li><li><strong>Novo padrão de movimento:</strong> herde de <code>BaseAutoMove</code> (<code>src/modules/components/move_base.py</code>) para ganhar grátis cadência <code>every</code>, guarda <code>when_label/when_op/when_val</code> e gatilhos <code>_wrap_guards()</code>.</li><li><strong>Novo painel de HUD:</strong> herde de <code>BaseHudBand</code> (<code>src/modules/bands/status/band_base_hud.py</code>) para herdar <code>update_in_overscan=True</code>, <code>left_blanking</code>, limpeza térmica e restauração de sprites automaticamente.</li></ul><div class='code-wrap'><div class='code-header'><span>games/meu-jogo/modules/logic_flash.py</span><button class='copy-btn' onclick='copyCode(this)'>Copiar</button></div><pre><code># games/meu-jogo/modules/logic_flash.py
+from core.contracts import IPyVCSLogic
+from modules.components.move_base import BaseAutoMove
+
+
+class ScreenFlashLogic(IPyVCSLogic):
+    &quot;&quot;&quot;Exemplo de lógica própria: pisca COLUBK por N quadros quando FlashTimer &gt; 0.&quot;&quot;&quot;
+    requires_frame_counter: bool = False  # True se usar FrameCounter do Kernel
+    requires_cxclr: bool = False          # True se ler registradores de colisão CX*
+
+    def __init__(self, timer_var: str = &#x27;FlashTimer&#x27;, flash_color: str = &#x27;$44&#x27;, normal_color: str = &#x27;$00&#x27;):
+        super().__init__()
+        self.timer_var = timer_var
+        self.flash_color = flash_color
+        self.normal_color = normal_color
+
+    def request_ram(self, mem):
+        mem.allocate(self.timer_var, 1, &#x27;Temporizador de flash de tela&#x27;)
+
+    def get_logic_asm(self) -&gt; str:
+        uid = self.uid
+        return (
+            f&#x27;    LDA {self.timer_var}\n&#x27;
+            f&#x27;    BEQ .FlashOff_{uid}\n&#x27;
+            f&#x27;    DEC {self.timer_var}\n&#x27;
+            f&#x27;    LDA #{self.flash_color}\n&#x27;
+            f&#x27;    STA COLUBK\n&#x27;
+            f&#x27;    JMP .FlashEnd_{uid}\n&#x27;
+            f&#x27;.FlashOff_{uid}:\n&#x27;
+            f&#x27;    LDA #{self.normal_color}\n&#x27;
+            f&#x27;    STA COLUBK\n&#x27;
+            f&#x27;.FlashEnd_{uid}:\n&#x27;
+        )
+
+
+# DICA: para lógica em Python puro sem escrever 1 linha de 6502, use @logic!
+# from pyvcs import Var, logic
+# flash = Var(&#x27;FlashTimer&#x27;, allocate=True)
+# @logic
+# def atualiza_flash():
+#     if flash &gt; 0:
+#         flash -= 1
+</code></pre></div></article><article class='class-card' id='conectar'><div class='class-header'><div><span class='badge badge-cls'>Passo Final</span> <h3 class='class-title'>🔌 Conectando Seus Módulos no Jogo</h3></div><span class='file-pill'>GameScene & Kernel</span></div><p class='doc-text'>Qualquer banda ou lógica que respeite os contratos acima entra direto na API Fácil (<code>GameScene</code>) ou na API Clássica (<code>Kernel</code>). E se você precisar ir ainda mais fundo e substituir peças do próprio núcleo (como <code>RenderRouter</code>, <code>PipelineBuilder</code>, <code>DataAllocator</code>, <code>PeepholeOptimizer</code> ou o template <code>base.asm</code>), veja <a href='nucleo-interno.html#extensao-nucleo'>⚙️ Núcleo Interno → Substituir Núcleo</a>.</p><div class='code-wrap'><div class='code-header'><span>games/meu-jogo/game.py</span><button class='copy-btn' onclick='copyCode(this)'>Copiar</button></div><pre><code># --- 1. Conectando na API Fácil (GameScene) ---
+from pyvcs import Color, Game, GameScene
+from modules.band_gradient import GradientBand
+from modules.band_radar import FaixaDivisoriaAutonoma
+from modules.logic_flash import ScreenFlashLogic
+
+game = Game(&#x27;meu-jogo&#x27;, score=True)
+
+class Fase1(GameScene):
+    def setup(self):
+        # Qualquer IPyVCSBand entra direto via self.band(...)!
+        self.band(GradientBand(band_id=&#x27;Ceu&#x27;, lines=160, colors=[&#x27;$80&#x27;] * 160))
+        self.band(FaixaDivisoriaAutonoma(band_id=&#x27;Div&#x27;, lines=18))
+        self.hud(score=True)  # 14 linhas -&gt; 160 + 18 + 14 = 192 scanlines exatas!
+
+    def rules(self):
+        # Qualquer IPyVCSLogic entra via self.add_logic(...)
+        self.add_logic(ScreenFlashLogic())
+
+# --- 2. Conectando na API Clássica (Kernel) ---
+# kernel = Kernel(
+#     bands=[GradientBand(...), FaixaDivisoriaAutonoma(...), ScoreBand(...)],
+#     sprites=[SpriteRaioVertical(name=&#x27;Raio&#x27;, player_id=0)],
+#     logics=[ScreenFlashLogic()],
+# )
+</code></pre></div></article></main>
+<script src='assets/search-index.js'></script>
+<script src='assets/app.js'></script>
+</body>
+</html>

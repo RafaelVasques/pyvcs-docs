@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang='pt-BR' data-theme='dark'>
+<head>
+  <meta charset='utf-8'>
+  <meta name='viewport' content='width=device-width, initial-scale=1'>
+  <title>Jogos de Exemplo — PyVCS</title>
+  <link rel='stylesheet' href='assets/style.css'>
+</head>
+<body>
+<aside class='sidebar'><div class='brand'><a class='brand-title' href='index.html'>PyVCS Docs</a><button class='theme-btn' onclick='toggleTheme()' title='Alternar tema claro/escuro'>🌓</button></div><div class='search-box'><input id='doc-search' type='search' placeholder='Buscar classe, método ou assunto...' autocomplete='off'><div id='search-results' class='search-results'></div></div><nav><a class='nav-link ' href='index.html'>🏠 Início e Guia Rápido</a><a class='nav-link active' href='exemplos.html'>🕹️ Jogos de Exemplo</a><a class='nav-link ' href='criar-modulos.html'>🛠️ Criar Módulos</a><div class='nav-section'>Referência do Motor</div><a class='nav-link ' href='api-facil.html'>🚀 API Fácil (pyvcs)</a><a class='nav-link ' href='sprites.html'>🛸 Personagens e Sprites</a><a class='nav-link ' href='bandas-cenario.html'>🌄 Cenários e Bandas</a><a class='nav-link ' href='hud-placar.html'>🏆 HUD e Placar</a><a class='nav-link ' href='audio.html'>🔊 Áudio e Música</a><a class='nav-link ' href='controles-movimentos.html'>🎮 Controles, Movimentos e Colisões</a><a class='nav-link ' href='logica-variaveis.html'>🧠 Lógica, Estados e Variáveis</a><a class='nav-link ' href='cenas-kernel.html'>🎬 Kernel e Multi-Cena</a><a class='nav-link ' href='nucleo-interno.html'>⚙️ Núcleo Interno (core)</a></nav><div class='support-sidebar-card'><strong>☕ Curtiu o PyVCS?</strong><p>Projeto 100% independente. Ajude a manter o motor vivo com um café via Pix!</p><a href='https://mepagaumcafezinho.com.br/cafe/rafael-vasques' target='_blank' rel='noopener noreferrer'><img src='https://mepagaumcafezinho.com.br/api/badge/rafael-vasques?color=emerald' alt='Me Paga um Café' style='max-width:100%;height:auto;border-radius:6px' /></a></div></aside>
+<main class='main'><section class='hero'><h1>🕹️ Jogos de Exemplo Prontos</h1><p>Exemplos reais que acompanham o repositório e compilam direto para ROMs jogáveis de Atari 2600.</p></section><article class='class-card' id='23-pyvcs-shooter'><div class='class-header'><div><h3 class='class-title'>🚀 Space Shooter Completo (API Fácil `pyvcs` — 4K)</h3></div><span class='file-pill'>examples/23-pyvcs-shooter/game.py</span></div><p class='doc-text'>Jogo espacial completo com nave controlada por joystick, tiro com som laser, inimigo patrulhando, placar, vidas e colisões em menos de 100 linhas.</p><p class='doc-text'>Para compilar: <code>python src/main.py 23-pyvcs-shooter</code></p><div class='code-wrap'><div class='code-header'><span>examples/23-pyvcs-shooter/game.py</span><button class='copy-btn' onclick='copyCode(this)'>Copiar</button></div><pre><code># projects/23-pyvcs-shooter/game.py
+&quot;&quot;&quot;
+Demo da nova API de alto nível do PyVCS (src/pyvcs/) — Space Shooter em ~55 linhas!
+Sem calcular 192 scanlines, sem códigos hex NTSC, sem player_id manual e sem strings mágicas.
+&quot;&quot;&quot;
+
+from pyvcs import Actor, Color, Game, GameScene, Joy, PatrolMove, Size, StepMove
+
+NAVE_GFX = [
+    &quot;...XX...&quot;,
+    &quot;..XXXX..&quot;,
+    &quot;..XXXX..&quot;,
+    &quot;.XXXXXX.&quot;,
+    &quot;XXXXXXXX&quot;,
+    &quot;XX.XX.XX&quot;,
+    &quot;...XX...&quot;,
+    &quot;..XXXX..&quot;,
+]
+
+INIMIGO_GFX = [
+    &quot;..XXXX..&quot;,
+    &quot;.XXXXXX.&quot;,
+    &quot;XX.XX.XX&quot;,
+    &quot;XXXXXXXX&quot;,
+    &quot;.XXXXXX.&quot;,
+    &quot;..X..X..&quot;,
+    &quot;.X....X.&quot;,
+]
+
+game = Game(&quot;23-pyvcs-shooter&quot;, score=True, lives=3)
+
+
+class FaseEspacial(GameScene):
+    def setup(self):
+        # Cenário: &#x27;sky&#x27; preenche automaticamente o espaço restante para fechar 192 scanlines!
+        self.sky(Color.DARK_BLUE)
+        self.ground(Color.FOREST, lines=20)
+        self.hud(score=True, lives=True)
+
+        # Jogador: motor aloca P0, cria tiro M0 com som e calcula limites de tela sozinho!
+        self.player = self.add(
+            Actor(
+                name=&quot;Nave&quot;,
+                sprite=NAVE_GFX,
+                color=Color.WHITE,
+                size=Size.X2,
+                pos=(76, 46),
+                keep_on_screen=True,
+                controls=Joy.arrows(speed=1),
+                shot=dict(speed=5, distance=110, sound=&quot;laser&quot;),
+            )
+        )
+
+        # Inimigo: patrulha horizontal + descida constante com wrap vertical
+        self.enemy = self.add(
+            Actor(
+                name=&quot;Alien&quot;,
+                sprite=INIMIGO_GFX,
+                color=Color.RED,
+                size=Size.X2,
+                pos=(76, 172),
+                keep_on_screen=True,
+                movement=[
+                    lambda a: PatrolMove(name=&quot;PatAlien&quot;, target_label=a.x_label, min_val=12, max_val=138, step=1),
+                    lambda a: StepMove.down(a.y_label, step=1, min_val=36, max_val=176, wrap=True, every=2),
+                ],
+            )
+        )
+
+    def rules(self):
+        # Tiro acertou o inimigo: +50 pts, explosão, recolhe tiro e reaparece inimigo no topo
+        self.on_hit(
+            self.player.shot,
+            self.enemy,
+            [
+                self.player.shot.recall(),
+                self.enemy.set_pos(y=176),
+                game.score.add(50),
+                game.sound.play(&quot;explosion&quot;),
+            ],
+        )
+
+        # Inimigo bateu no jogador: perde vida (3 -&gt; 2 -&gt; 1 -&gt; reinicia) + som de impacto
+        self.on_hit(
+            self.player,
+            self.enemy,
+            [
+                game.sound.play(&quot;hit&quot;),
+                self.enemy.set_pos(y=176),
+                self.player.respawn(),
+                game.lose_life(
+                    on_zero=[game.score.reset(), game.lives.set(3), game.sound.play(&quot;gameover&quot;)],
+                ),
+            ],
+        )
+
+
+game.add_scene(&quot;fase1&quot;, FaseEspacial)
+game.build()
+</code></pre></div></article><article class='class-card' id='24-pyvcs-pong'><div class='class-header'><div><h3 class='class-title'>🏓 Pong Multi-Cena (API Fácil `pyvcs` — 2 Cenas em 4K)</h3></div><span class='file-pill'>examples/24-pyvcs-pong/game.py</span></div><p class='doc-text'>Tela de título com banner 48px + partida com raquete do jogador, raquete da CPU perseguindo a bola, bola em hardware BALL e sons.</p><p class='doc-text'>Para compilar: <code>python src/main.py 24-pyvcs-pong</code></p><div class='code-wrap'><div class='code-header'><span>examples/24-pyvcs-pong/game.py</span><button class='copy-btn' onclick='copyCode(this)'>Copiar</button></div><pre><code># projects/24-pyvcs-pong/game.py
+&quot;&quot;&quot;
+Demo da nova API de alto nível do PyVCS (src/pyvcs/) — Pong Multi-Cena (2 cenas, 4K)!
+Prova que a API é 100% agnóstica a gênero (Actor + BallActor + ChaseMove + Tela de Título).
+&quot;&quot;&quot;
+
+from pyvcs import Actor, BallActor, ChaseMove, Color, Game, GameScene, If, Joy, PatrolMove, Var
+
+RAQUETE_GFX = [
+    &quot;...XX...&quot;,
+    &quot;...XX...&quot;,
+    &quot;...XX...&quot;,
+    &quot;...XX...&quot;,
+    &quot;...XX...&quot;,
+    &quot;...XX...&quot;,
+    &quot;...XX...&quot;,
+    &quot;...XX...&quot;,
+    &quot;...XX...&quot;,
+    &quot;...XX...&quot;,
+    &quot;...XX...&quot;,
+    &quot;...XX...&quot;,
+]
+
+game = Game(&quot;24-pyvcs-pong&quot;, score=True, lives=None, cartridge=&quot;4K&quot;)
+
+
+class TelaTitulo(GameScene):
+    left_blanking = False
+
+    def setup(self):
+        self.band(Color.BLACK, lines=44)
+        self.banner(&quot;PONG 2600&quot;, color=Color.YELLOW, lines=24, scale_y=2)
+        self.band(Color.BLACK, lines=&quot;auto&quot;)
+        self.banner(&quot;PRESS FIRE&quot;, color=Color.WHITE, lines=18, scale_y=1)
+        self.band(Color.BLACK, lines=30)
+        self.hud(score=True, lives=False)
+
+    def rules(self):
+        self.on_fire([game.score.reset(), game.sound.play(&quot;coin&quot;), game.goto(&quot;jogo&quot;)])
+
+
+class PartidaPong(GameScene):
+    def setup(self):
+        self.sky(Color.DARK_BLUE)
+        self.hud(score=True, lives=False)
+
+        # Raquete do Jogador (esquerda, controle vertical)
+        self.p1 = self.add(
+            Actor(
+                name=&quot;RaqP1&quot;,
+                sprite=RAQUETE_GFX,
+                color=Color.WHITE,
+                pos=(16, 96),
+                keep_on_screen=True,
+                controls=Joy.vertical(speed=2),
+            )
+        )
+
+        # Bola usando objeto BALL de hardware (0 B ROM) com ping-pong nos 2 eixos
+        self.ball = self.add(
+            BallActor(
+                name=&quot;Bola&quot;,
+                width=4,
+                height=4,
+                color=Color.YELLOW,
+                pos=(80, 96),
+                movement=[
+                    lambda b: PatrolMove(name=&quot;BolaX&quot;, target_label=b.x_label, min_val=12, max_val=144, step=1),
+                    lambda b: PatrolMove(name=&quot;BolaY&quot;, target_label=b.y_label, min_val=20, max_val=182, step=1),
+                ],
+            )
+        )
+
+        # Raquete da CPU (direita, persegue a altura Y da bola)
+        self.cpu = self.add(
+            Actor(
+                name=&quot;RaqCPU&quot;,
+                sprite=RAQUETE_GFX,
+                color=Color.RED,
+                pos=(140, 96),
+                keep_on_screen=True,
+                movement=lambda a: ChaseMove(
+                    name=&quot;CpuAI&quot;, target_label=a.y_label, goal_label=self.ball.y_label, step=1, every=2
+                ),
+            )
+        )
+
+    def rules(self):
+        dir_x = Var(&quot;BolaX_Dir&quot;)
+        # Jogador rebate a bola para a direita: inverte direção, soma 10 pontos e toca bip!
+        self.on_hit(
+            self.p1,
+            self.ball,
+            [
+                If(
+                    dir_x == 0x80,
+                    [
+                        dir_x.set(0),
+                        game.score.add(10),
+                        game.sound.play(&quot;beep&quot;),
+                    ],
+                ),
+            ],
+        )
+        # CPU rebate a bola para a esquerda: inverte direção e toca boop!
+        self.on_hit(
+            self.cpu,
+            self.ball,
+            [
+                If(
+                    dir_x == 0,
+                    [
+                        dir_x.set(0x80),
+                        game.sound.play(&quot;boop&quot;),
+                    ],
+                ),
+            ],
+        )
+        # Reset (F2) volta para a tela de título
+        self.on_reset(game.goto(&quot;titulo&quot;))
+
+
+game.add_scene(&quot;titulo&quot;, TelaTitulo, initial=True)
+game.add_scene(&quot;jogo&quot;, PartidaPong)
+game.build()
+</code></pre></div></article><article class='class-card' id='11-scoreband'><div class='class-header'><div><h3 class='class-title'>🏆 Placar no Meio da Tela (`ScoreBand` — API Clássica)</h3></div><span class='file-pill'>examples/11-scoreband/game.py</span></div><p class='doc-text'>Demonstra o placar BCD de 6 dígitos posicionado no centro da tela com a nave passando por trás sem artefatos.</p><p class='doc-text'>Para compilar: <code>python src/main.py 11-scoreband</code></p><div class='code-wrap'><div class='code-header'><span>examples/11-scoreband/game.py</span><button class='copy-btn' onclick='copyCode(this)'>Copiar</button></div><pre><code># projects/11-scoreband/game.py
+
+from core.compiler import PyVCSCompiler
+from modules.kernel import Kernel
+from modules.bands.solid.band_solid import SolidBand
+from modules.bands.score import ScoreBand
+from modules.sprite_skipdraw import SpriteSkipDraw
+from modules.components.controller import JoyController, Joy0
+from modules.components.variables import Var
+from modules.components.math import Score
+from modules.components.logics import On, Every
+
+# ==========================================
+# 1. PLACAR BCD DE 6 DÍGITOS (000000..999999)
+# ==========================================
+pontos = Score(&quot;Pontos&quot;, digits=6, init_val=0)
+
+# ==========================================
+# 2. SPRITE DE TESTE (PASSA POR TRÁS DA SCOREBAND)
+# ==========================================
+grafico_nave = [
+    &quot;%00011000&quot;,
+    &quot;%00111100&quot;,
+    &quot;%01111110&quot;,
+    &quot;%11111111&quot;,
+    &quot;%11011011&quot;,
+    &quot;%00011000&quot;,
+    &quot;%00111100&quot;,
+    &quot;%01000010&quot;,
+]
+
+nave = SpriteSkipDraw(
+    name=&quot;Nave&quot;,
+    graphics=grafico_nave,
+    x_label=&quot;Nave_X&quot;,
+    y_label=&quot;Nave_Y&quot;,
+    player_id=0,
+    color=&quot;$0E&quot;,
+    start_x=76,
+    start_y=150,
+)
+
+nave_x = Var(&quot;Nave_X&quot;, allocate=False)
+nave_y = Var(&quot;Nave_Y&quot;, allocate=False)
+
+ctrl_nave = JoyController(
+    port=0,
+    up=nave_y.inc(1, max_val=184),
+    down=nave_y.dec(1, min_val=12),
+    left=nave_x.dec(1, min_val=8),
+    right=nave_x.inc(1, max_val=148),
+    fire_tapped=pontos.add(100),
+)
+
+minha_fonte_5px = {
+    0: [&quot;.XXX....&quot;, &quot;X...X...&quot;, &quot;X...X...&quot;, &quot;X...X...&quot;, &quot;.XXX....&quot;],
+    1: [&quot;..X.....&quot;, &quot;.XX.....&quot;, &quot;..X.....&quot;, &quot;..X.....&quot;, &quot;.XXX....&quot;],
+    2: [&quot;.XXX....&quot;, &quot;...X....&quot;, &quot;.XXX....&quot;, &quot;X.......&quot;, &quot;XXXX....&quot;],
+    3: [&quot;XXXX....&quot;, &quot;...X....&quot;, &quot;.XXX....&quot;, &quot;...X....&quot;, &quot;XXXX....&quot;],
+    4: [&quot;X..X....&quot;, &quot;X..X....&quot;, &quot;XXXX....&quot;, &quot;...X....&quot;, &quot;...X....&quot;],
+    5: [&quot;XXXX....&quot;, &quot;X.......&quot;, &quot;XXX.....&quot;, &quot;...X....&quot;, &quot;XXX.....&quot;],
+    6: [&quot;.XXX....&quot;, &quot;X.......&quot;, &quot;XXXX....&quot;, &quot;X..X....&quot;, &quot;.XXX....&quot;],
+    7: [&quot;XXXX....&quot;, &quot;...X....&quot;, &quot;..X.....&quot;, &quot;.X......&quot;, &quot;.X......&quot;],
+    8: [&quot;.XXX....&quot;, &quot;X..X....&quot;, &quot;.XXX....&quot;, &quot;X..X....&quot;, &quot;.XXX....&quot;],
+    9: [&quot;.XXX....&quot;, &quot;X..X....&quot;, &quot;.XXX....&quot;, &quot;...X....&quot;, &quot;.XXX....&quot;],
+}
+
+# ==========================================
+# 3. BANDAS (80 + 16 + 96 = 192 SCANLINES)
+# ==========================================
+topo = SolidBand(
+    band_id=&quot;Topo&quot;,
+    lines=80,
+    bg_color=&quot;$84&quot;,
+    color=&quot;$88&quot;,
+    pf0=&quot;%00000000&quot;,
+    pf1=&quot;%00000000&quot;,
+    pf2=&quot;%00000000&quot;,
+)
+
+# ScoreBand posicionada livremente no MEIO da tela!
+placar = ScoreBand(
+    band_id=&quot;Placar&quot;,
+    lines=16,
+    score=pontos,
+    digits=6,
+    align=&quot;center&quot;,
+    color=&quot;$1E&quot;,
+    bg_color=&quot;$00&quot;,
+    leading_zeros=False,
+    font=minha_fonte_5px
+)
+
+base = SolidBand(
+    band_id=&quot;Base&quot;,
+    lines=96,
+    bg_color=&quot;$94&quot;,
+    color=&quot;$98&quot;,
+    pf0=&quot;%00000000&quot;,
+    pf1=&quot;%00000000&quot;,
+    pf2=&quot;%00000000&quot;,
+)
+
+# ==========================================
+# 4. LÓGICAS DE PONTUAÇÃO
+# ==========================================
+logicas = [
+    On(Every(8), pontos.add(1)),
+]
+
+# ==========================================
+# 5. COMPILAÇÃO
+# ==========================================
+meu_jogo = Kernel(
+    bands=[topo, placar, base],
+    sprites=[nave],
+    controllers=[ctrl_nave],
+    logics=logicas,
+    bg_color=&quot;$84&quot;,
+    color=&quot;$88&quot;,
+    left_blanking=True,
+)
+
+compiler = PyVCSCompiler(project_name=&quot;11-scoreband&quot;)
+compiler.load_kernel(meu_jogo)
+compiler.build()
+</code></pre></div></article><article class='class-card' id='21-audio-demo'><div class='class-header'><div><h3 class='class-title'>🔊 Demonstração de Áudio (`AudioDriver` — 2 Canais TIA)</h3></div><span class='file-pill'>examples/21-audio-demo/game.py</span></div><p class='doc-text'>Testa efeitos sonoros procedurais (canhão, laser, explosão, alerta), música chiptune em loop e som contínuo de motor.</p><p class='doc-text'>Para compilar: <code>python src/main.py 21-audio-demo</code></p><div class='code-wrap'><div class='code-header'><span>examples/21-audio-demo/game.py</span><button class='copy-btn' onclick='copyCode(this)'>Copiar</button></div><pre><code># projects/21-audio-demo/game.py
+&quot;&quot;&quot;
+Demo Interativa do AudioDriver (PyVCS) — Sound Test (00..11) em Tela Preta.
+
+Controles no Stella:
+  - ESQUERDA / DIREITA : Seleciona o numero do efeito (00..11)
+  - FIRE               : Toca o efeito selecionado (em 10 e 11, liga/desliga)
+  - CIMA / BAIXO       : Acelera / desacelera o motor continuo (efeito 10)
+  - RESET              : Silencia todos os canais imediatamente
+
+Catalogo de Efeitos:
+  00 - Tiro de Canhao (sfx.cannon)
+  01 - Laser Sci-Fi (sfx.laser)
+  02 - Explosao Leve / Inimigo (sfx.explosion heavy=False)
+  03 - Explosao Pesada / Chefao (sfx.explosion heavy=True)
+  04 - Sirene 2 Tons / Alerta Wind Shear (sfx.siren)
+  05 - Sirene Rampa Continua (sfx.siren ramp=True)
+  06 - Bipe Triplo / Combustivel Baixo (sfx.beep)
+  07 - Power-Up / Sweep Ascendente (sfx.sweep)
+  08 - Rajada de Vento / Ruido (sfx.noise_burst)
+  09 - Fanfarra Stage Clear (sfx.from_notes)
+  10 - Motor Continuo c/ Helice (EngineSound - Cima/Baixo muda RPM!)
+  11 - Musica Chiptune 2 Canais em Loop (MusicTrack: Melodia + Baixo/Bateria)
+&quot;&quot;&quot;
+
+from core.compiler import PyVCSCompiler
+from modules.kernel import Kernel
+from modules.bands.solid.band_solid import SolidBand
+from modules.bands.status import StatusCounterBand, MiniNumberWidget
+from modules.components.audio import AudioDriver, EngineSound, MusicTrack, TIAAudio, sfx
+from modules.components.controller import ConsoleController, JoyController
+from modules.components.logics import If, Subroutine
+from modules.components.variables import Var
+
+
+# ==========================================
+# 1. VARIÁVEIS DE ESTADO (RAM ZERO PAGE)
+# ==========================================
+MAX_EFEITO = 11
+
+efeito_id = Var(&quot;EfeitoID&quot;, init_val=0, allocate=True)
+motor_on  = Var(&quot;MotorOn&quot;,  init_val=0, allocate=True)
+motor_rpm = Var(&quot;MotorRPM&quot;, init_val=6, allocate=True)  # 0..20 (Cima/Baixo)
+musica_on = Var(&quot;MusicaOn&quot;, init_val=0, allocate=True)
+
+
+# ==========================================
+# 2. AUDIO DRIVER (SFX + MOTOR + MÚSICA 2 CANAIS)
+# ==========================================
+tema_demo = MusicTrack.from_notes(
+    melody=(
+        &quot;E4:2 G4:2 A4:4 G4:2 A4:2 B4:4 &quot;
+        &quot;C5:2 B4:2 A4:2 G4:2 E4:4 R:4 &quot;
+        &quot;D4:2 F4:2 A4:4 G4:2 E4:2 C4:4 &quot;
+        &quot;D4:2 E4:2 G4:2 E4:2 A4:4 R:4&quot;
+    ),
+    bass=(
+        &quot;K:2 A2:2 S:2 A2:2 K:2 G2:2 S:2 G2:2 &quot;
+        &quot;K:2 C3:2 S:2 C3:2 K:2 E2:2 S:2 E2:2 &quot;
+        &quot;K:2 D2:2 S:2 D2:2 K:2 C3:2 S:2 C3:2 &quot;
+        &quot;K:2 G2:2 S:2 E2:2 K:2 A2:2 S:2 A2:2&quot;
+    ),
+    tempo=5,
+    melody_instrument=&quot;lead&quot;,
+    bass_instrument=&quot;bass&quot;,
+    melody_volume=9,
+    bass_volume=7,
+    staccato=1,
+    loop=True,
+    priority=2,
+)
+
+audio = AudioDriver(
+    sfx={
+        &quot;canhao&quot;:       sfx.cannon(duration=8, volume=13, priority=3),
+        &quot;laser&quot;:        sfx.laser(duration=10, pitch_start=3, pitch_end=22, volume=11, priority=3),
+        &quot;explosao_lev&quot;: sfx.explosion(duration=22, heavy=False, volume=14, priority=6),
+        &quot;explosao_pes&quot;: sfx.explosion(duration=42, heavy=True, volume=15, priority=7),
+        &quot;sirene_2t&quot;:    sfx.siren(high_freq=8, low_freq=15, step_frames=5, cycles=3, volume=10, priority=5),
+        &quot;sirene_rampa&quot;: sfx.siren(high_freq=6, low_freq=18, step_frames=2, cycles=2, ramp=True, volume=10, priority=5),
+        &quot;bipe_fuel&quot;:    sfx.beep(freq=6, duration=4, repeat=3, gap=4, volume=10, priority=4),
+        &quot;powerup&quot;:      sfx.sweep(audc=TIAAudio.PURE_MID, start_freq=22, end_freq=4, duration=16, volume=11, priority=4),
+        &quot;vento&quot;:        sfx.noise_burst(duration=20, freq=14, audc=TIAAudio.WHITE_NOISE, volume=9, priority=4),
+        &quot;fanfarra&quot;:     sfx.from_notes(&quot;C4:3 E4:3 G4:3 C5:9&quot;, tempo=3, volume=11, instrument=&quot;lead&quot;, priority=7),
+    },
+    music={
+        &quot;tema&quot;: tema_demo,
+    },
+    engine=EngineSound(
+        channel=1,
+        audc=TIAAudio.ENGINE_LOW,
+        base_freq=28,
+        volume=5,
+        mod_var=&quot;MotorRPM&quot;,
+        mod_shift=0,
+        mod_invert=True,
+        enable_var=&quot;MotorOn&quot;,
+        tremolo_mask=2,  # Efeito hélice girando (0 B RAM)
+    ),
+)
+
+
+# ==========================================
+# 3. CONTROLES (SELEÇÃO + DISPARO NO FIRE)
+# ==========================================
+disparar_efeito = [
+    If(efeito_id == 0,  audio.play(&quot;canhao&quot;, force=True)),
+    If(efeito_id == 1,  audio.play(&quot;laser&quot;, force=True)),
+    If(efeito_id == 2,  audio.play(&quot;explosao_lev&quot;, force=True)),
+    If(efeito_id == 3,  audio.play(&quot;explosao_pes&quot;, force=True)),
+    If(efeito_id == 4,  audio.play(&quot;sirene_2t&quot;, force=True)),
+    If(efeito_id == 5,  audio.play(&quot;sirene_rampa&quot;, force=True)),
+    If(efeito_id == 6,  audio.play(&quot;bipe_fuel&quot;, force=True)),
+    If(efeito_id == 7,  audio.play(&quot;powerup&quot;, force=True)),
+    If(efeito_id == 8,  audio.play(&quot;vento&quot;, force=True)),
+    If(efeito_id == 9,  audio.play(&quot;fanfarra&quot;, force=True)),
+    If(
+        efeito_id == 10,
+        If(
+            motor_on == 0,
+            [
+                musica_on.set(0),
+                audio.stop(channel=1),
+                motor_on.set(1),
+            ],
+            [
+                motor_on.set(0),
+                audio.stop(channel=1),
+            ],
+        ),
+    ),
+    If(
+        efeito_id == 11,
+        If(
+            musica_on == 0,
+            [
+                motor_on.set(0),
+                musica_on.set(1),
+                audio.play_music(&quot;tema&quot;, force=True),
+            ],
+            [
+                musica_on.set(0),
+                audio.stop_all(),
+            ],
+        ),
+    ),
+]
+
+sub_disparar = Subroutine(&quot;DispararEfeito&quot;, disparar_efeito)
+
+ctrl_joy = JoyController(
+    port=0,
+    left_tapped=If(
+        efeito_id == 0,
+        efeito_id.set(MAX_EFEITO),
+        efeito_id.dec(1),
+    ),
+    right_tapped=If(
+        efeito_id == MAX_EFEITO,
+        efeito_id.set(0),
+        efeito_id.inc(1),
+    ),
+    up_tapped=motor_rpm.inc(2, max_val=20),
+    down_tapped=motor_rpm.dec(2, min_val=0),
+    fire_tapped=sub_disparar.call(),
+)
+
+ctrl_console = ConsoleController(
+    reset_tapped=[
+        motor_on.set(0),
+        musica_on.set(0),
+        audio.stop_all(),
+    ],
+)
+
+
+# ==========================================
+# 4. TELA PRETA + CONTADOR CENTRAL (192 LINHAS)
+# ==========================================
+topo = SolidBand(
+    band_id=&quot;Topo&quot;,
+    lines=88,
+    bg_color=&quot;$00&quot;,
+    color=&quot;$00&quot;,
+    pf0=0,
+    pf1=0,
+    pf2=0,
+)
+
+contador = StatusCounterBand(
+    band_id=&quot;Contador&quot;,
+    lines=16,
+    bg_color=&quot;$00&quot;,
+    top_border=None,
+    bottom_border=None,
+    lives=None,
+    bar=None,
+    counter=MiniNumberWidget(
+        var=efeito_id,
+        slot=1,
+        x=72,
+        digits=2,
+        leading_zero=True,
+        double_width=True,
+        color=&quot;$0E&quot;,
+    ),
+)
+
+base = SolidBand(
+    band_id=&quot;Base&quot;,
+    lines=88,
+    bg_color=&quot;$00&quot;,
+    color=&quot;$00&quot;,
+    pf0=0,
+    pf1=0,
+    pf2=0,
+)
+
+
+# ==========================================
+# 5. KERNEL &amp; COMPILAÇÃO (4K)
+# ==========================================
+kernel = Kernel(
+    bands=[topo, contador, base],
+    bg_color=&quot;$00&quot;,
+    controllers=[ctrl_joy, ctrl_console],
+    logics=[sub_disparar, audio],
+)
+
+compilador = PyVCSCompiler(project_name=&quot;21-audio-demo&quot;, bankswitching=&quot;4K&quot;)
+compilador.load_kernel(kernel)
+compilador.build()
+
+print(
+    f&quot;AudioDriver compilado em modo &#x27;{audio._resolved_mode}&#x27; &quot;
+    f&quot;({audio.ram_bytes} B RAM, {len(audio.get_rom_data())} tabela(s) ROM).&quot;
+)
+</code></pre></div></article></main>
+<script src='assets/search-index.js'></script>
+<script src='assets/app.js'></script>
+</body>
+</html>
